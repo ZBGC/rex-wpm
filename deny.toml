@@ -23,7 +23,8 @@ allow = [
 
 [bans]
 multiple-versions = "warn"
-wildcards = "deny"
+# Git dependency on ZBGC/rex-rs until published to crates.io; tighten to "deny" post-release.
+wildcards = "warn"
 
 [sources]
 unknown-registry = "deny"
