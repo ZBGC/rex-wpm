@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>rex-wpm</title>
+  <rect x="16" y="28" width="96" height="72" rx="16" fill="none" stroke="currentColor" stroke-width="8"/>
+  <rect x="30" y="46" width="14" height="12" rx="3" fill="currentColor"/>
+  <rect x="50" y="46" width="14" height="12" rx="3" fill="currentColor"/>
+  <rect x="70" y="46" width="14" height="12" rx="3" fill="currentColor"/>
+  <rect x="90" y="46" width="8" height="12" rx="3" fill="currentColor"/>
+  <rect x="30" y="66" width="24" height="12" rx="3" fill="currentColor"/>
+  <rect x="60" y="66" width="38" height="12" rx="3" fill="currentColor"/>
+</svg>

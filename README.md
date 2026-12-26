@@ -1,0 +1,73 @@
+# rex-wpm
+
+[![CI](https://github.com/ZBGC/rex-wpm/actions/workflows/ci.yml/badge.svg)](https://github.com/ZBGC/rex-wpm/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+An **attention-aware WPM typing test** built in Rust for **[Superlogical Rex](https://www.superlogical.com/rex)** — powered by **[rex-rs](https://github.com/ZBGC/rex-rs)**.
+
+Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI (`agy`) are working: knock out a 15s/30s English, Rust code, or live git-repo typing sprint, and the instant an agent pane triggers an **OSC 7501 attention event** (`blocked`, `error`, or `done`), `rex-wpm` pauses your timer and lets you jump straight back with **`Ctrl+J`**.
+
+<!-- Once recorded with VHS (`vhs demo/demo.tape`), the GIF renders right here: -->
+<!-- ![rex-wpm demo](demo/rex-wpm-demo.gif) -->
+
+## Features
+
+- **Attention-Aware Agent Bar:** Subscribes to `rex events` via `rex-rs` and shows live working/waiting counts across sessions. Auto-pauses when an agent needs approval and jumps directly to it on `Ctrl+J`.
+- **Multiple Typing Modes:**
+  - `F1` — English 15s sprint
+  - `F2` — English 30s sprint
+  - `F3` — Idiomatic Rust code snippets
+  - `F4` — **Repo mode** (pulls real lines from your current git repository!)
+- **Session Analytics:** Live net WPM, raw WPM, accuracy %, streak, per-second Unicode WPM sparkline, and local persistent personal bests + weak-key tracking.
+- **Two Ways to Run:**
+  - **Standalone Ratatui TUI** (`rex-wpm`) — works in Rex panes, Ghostty, Windows Terminal, or macOS Terminal, emitting OSC 7501 status pills automatically.
+  - **Native Rex `1.1.0-preview.2+` Custom Block** (`rex-wpm --block-daemon` + `rex-wpm --emit-lua`) — non-terminal Rex block with persistent state and `rex block call` methods (`start`, `mode`, `pause`, `resume`, `stats`).
+
+## Quick Start
+
+### Build from source
+```bash
+cargo install --path .
+rex-wpm
+```
+
+### Demo mode (simulated Rex attention banner for testing or VHS recording)
+```bash
+rex-wpm --demo
+```
+
+### Install as a Rex `1.1.0-preview.2+` Custom Block
+```bash
+# macOS / Linux
+./install.sh
+
+# Windows (PowerShell)
+./install.ps1
+```
+
+Or emit the Lua plugin files manually:
+```bash
+rex-wpm --emit-lua ~/.config/rex
+```
+Then add to your Rex `init.lua`:
+```lua
+require("rex_wpm").setup{}
+rex.bind("ctrl+space>w", "rex_wpm_open")
+```
+
+Call block methods from scripts or coding agents:
+```bash
+rex block call -b rex_wpm start '{"mode":"rust"}'
+rex block call -b rex_wpm stats
+```
+
+## Recording Demo GIFs with Charmbracelet VHS
+
+Install [VHS](https://github.com/charmbracelet/vhs) and run:
+```bash
+vhs demo/demo.tape
+```
+
+## Contributing
+
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [AI Usage Policy](AI_POLICY.md) before submitting a pull request.

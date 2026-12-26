@@ -1,0 +1,298 @@
+//! Native Rex `1.1.0-preview.2+` custom non-terminal block implementation powered by `rex-block`.
+
+use crate::engine::{render_sparkline, CharState, TypingEngine};
+use crate::prompts::PromptMode;
+use crate::stats::StatsStore;
+use rex_rs::block::{
+    BlockMethodSpec, BlockSpec, Frame, KeyEvent, RexBlock, Span, Style,
+};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Custom non-terminal Rex block hosting [`TypingEngine`] with persistent state and callable methods.
+pub struct WpmBlock {
+    engine: TypingEngine,
+    stats: StatsStore,
+    seed: u64,
+    recorded_finish: bool,
+}
+
+impl WpmBlock {
+    /// Creates a new custom block instance.
+    pub fn new() -> Self {
+        let seed = now_seed();
+        Self {
+            engine: TypingEngine::new(PromptMode::Words15, seed, None),
+            stats: StatsStore::load(),
+            seed,
+            recorded_finish: false,
+        }
+    }
+
+    fn restart(&mut self, mode: PromptMode) {
+        self.seed = self.seed.wrapping_add(1);
+        self.engine = TypingEngine::new(mode, self.seed, None);
+        self.recorded_finish = false;
+    }
+
+    /// Static [`BlockSpec`] used both at runtime and for `--emit-lua`.
+    pub fn block_spec() -> BlockSpec {
+        let mut start_args = BTreeMap::new();
+        start_args.insert("mode".to_owned(), "string?".to_owned());
+
+        let mut mode_args = BTreeMap::new();
+        mode_args.insert("mode".to_owned(), "string".to_owned());
+
+        BlockSpec {
+            flavor: "dev.rexrs.wpm".to_owned(),
+            plugin_name: "rex_wpm".to_owned(),
+            action_name: "rex_wpm_open".to_owned(),
+            title: "Rex WPM".to_owned(),
+            category: "Games".to_owned(),
+            keywords: "wpm typing test speed monkeytype break".to_owned(),
+            description: "Attention-aware WPM typing test block for while coding agents run."
+                .to_owned(),
+            binary_name: "rex-wpm".to_owned(),
+            daemon_args: vec!["--block-daemon".to_owned()],
+            methods: vec![
+                BlockMethodSpec {
+                    name: "start".to_owned(),
+                    description: "Start a fresh typing sprint (optional mode: words-15, words-30, rust, code, repo).".to_owned(),
+                    args: start_args,
+                    keys: Some("Tab".to_owned()),
+                },
+                BlockMethodSpec {
+                    name: "mode".to_owned(),
+                    description: "Switch typing mode (words-15, words-30, rust, code, repo)."
+                        .to_owned(),
+                    args: mode_args,
+                    keys: None,
+                },
+                BlockMethodSpec {
+                    name: "pause".to_owned(),
+                    description: "Pause the current sprint timer.".to_owned(),
+                    args: BTreeMap::new(),
+                    keys: None,
+                },
+                BlockMethodSpec {
+                    name: "resume".to_owned(),
+                    description: "Resume a paused sprint timer.".to_owned(),
+                    args: BTreeMap::new(),
+                    keys: None,
+                },
+                BlockMethodSpec {
+                    name: "stats".to_owned(),
+                    description: "Return live sprint metrics and personal bests as JSON."
+                        .to_owned(),
+                    args: BTreeMap::new(),
+                    keys: None,
+                },
+            ],
+        }
+    }
+}
+
+impl Default for WpmBlock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RexBlock for WpmBlock {
+    fn spec(&self) -> BlockSpec {
+        Self::block_spec()
+    }
+
+    fn on_init(&mut self, state: Option<Value>) {
+        if let Some(mode_str) = state
+            .as_ref()
+            .and_then(|s| s.get("mode"))
+            .and_then(Value::as_str)
+        {
+            if let Some(mode) = PromptMode::parse(mode_str) {
+                self.restart(mode);
+            }
+        }
+    }
+
+    fn render(&self, frame: &mut Frame) {
+        let title_style = Style::plain().fg("#6fc28b").bold();
+        let dim = Style::plain().dim();
+        let correct_st = Style::plain().fg("#6fc28b");
+        let wrong_st = Style::plain().fg("#ffffff").bg("#c2504a").bold();
+        let cursor_st = Style::plain().fg("#0c1116").bg("#e0a050").bold();
+
+        let timer = self
+            .engine
+            .remaining_secs()
+            .map_or_else(
+                || format!("{:.1}s", self.engine.elapsed_ms() as f64 / 1000.0),
+                |s| format!("{s}s left"),
+            );
+        let pb = self
+            .stats
+            .best_for(self.engine.mode().slug())
+            .map_or_else(|| "—".to_owned(), |v| format!("{v:.0} WPM"));
+
+        frame.print(
+            2,
+            1,
+            vec![
+                Span::styled("REX WPM", title_style),
+                Span::styled(
+                    format!(
+                        "  ·  {}  ·  {:.0} WPM  ·  {:.1}% acc  ·  {}  ·  PB {}",
+                        self.engine.mode().label(),
+                        self.engine.net_wpm(),
+                        self.engine.accuracy(),
+                        timer,
+                        pb
+                    ),
+                    dim.clone(),
+                ),
+            ],
+        );
+
+        let max_cols = usize::from(frame.width.saturating_sub(4)).max(20);
+        let states = self.engine.char_states();
+        let mut row: u16 = 3;
+        for chunk in states.chunks(max_cols) {
+            if row >= frame.height.saturating_sub(3) {
+                break;
+            }
+            let spans: Vec<Span> = chunk
+                .iter()
+                .map(|&(ch, st)| {
+                    let s = ch.to_string();
+                    match st {
+                        CharState::Correct => Span::styled(s, correct_st.clone()),
+                        CharState::Incorrect => Span::styled(s, wrong_st.clone()),
+                        CharState::Cursor => Span::styled(s, cursor_st.clone()),
+                        CharState::Pending => Span::styled(s, dim.clone()),
+                    }
+                })
+                .collect();
+            frame.print(2, row, spans);
+            row = row.saturating_add(1);
+        }
+
+        if self.engine.is_finished() {
+            let summary = self.engine.summary();
+            let spark = render_sparkline(&summary.wpm_samples);
+            frame.print(
+                2,
+                frame.height.saturating_sub(2),
+                vec![Span::styled(
+                    format!(
+                        "DONE · {:.1} WPM (raw {:.1}) · {:.1}% acc · streak {} · {}",
+                        summary.wpm, summary.raw_wpm, summary.accuracy, summary.best_streak, spark
+                    ),
+                    Style::plain().fg("#6fc28b").bold(),
+                )],
+            );
+        } else if self.engine.is_paused() {
+            frame.print_styled(
+                2,
+                frame.height.saturating_sub(2),
+                "PAUSED — start typing to resume",
+                Style::plain().fg("#e0a050").bold(),
+            );
+        }
+
+        frame.print_styled(
+            2,
+            frame.height,
+            "Tab restart · Ctrl+M switch mode · Esc pause",
+            dim,
+        );
+    }
+
+    fn on_key(&mut self, event: KeyEvent) {
+        if event.ctrl && event.key.eq_ignore_ascii_case("m") {
+            let next = self.engine.mode().next();
+            self.restart(next);
+            return;
+        }
+        match event.key.as_str() {
+            "Tab" => self.restart(self.engine.mode()),
+            "Esc" | "Escape" => self.engine.pause(),
+            "Backspace" => self.engine.backspace(),
+            "Space" => {
+                self.engine.push_char(' ');
+                self.engine.tick(120);
+            }
+            s if s.chars().count() == 1 && !event.ctrl && !event.alt => {
+                if let Some(ch) = s.chars().next() {
+                    self.engine.push_char(ch);
+                    self.engine.tick(120);
+                }
+            }
+            _ => {}
+        }
+
+        if self.engine.is_finished() && !self.recorded_finish {
+            self.stats.record(&self.engine.summary());
+            self.recorded_finish = true;
+        }
+    }
+
+    fn on_tick(&mut self, elapsed_ms: u64) {
+        self.engine.tick(elapsed_ms);
+        if self.engine.is_finished() && !self.recorded_finish {
+            self.stats.record(&self.engine.summary());
+            self.recorded_finish = true;
+        }
+    }
+
+    fn on_method(&mut self, name: &str, args: Value) -> Result<Value, String> {
+        match name {
+            "start" => {
+                let mode = args
+                    .get("mode")
+                    .and_then(Value::as_str)
+                    .and_then(PromptMode::parse)
+                    .unwrap_or_else(|| self.engine.mode());
+                self.restart(mode);
+                Ok(json!({ "started": true, "mode": mode.slug() }))
+            }
+            "mode" => {
+                let raw = args
+                    .get("mode")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "missing required 'mode' string".to_owned())?;
+                let mode = PromptMode::parse(raw)
+                    .ok_or_else(|| format!("unknown mode '{raw}' (use words-15, words-30, rust, code, repo)"))?;
+                self.restart(mode);
+                Ok(json!({ "mode": mode.slug() }))
+            }
+            "pause" => {
+                self.engine.pause();
+                Ok(json!({ "paused": self.engine.is_paused() }))
+            }
+            "resume" => {
+                self.engine.resume();
+                Ok(json!({ "paused": self.engine.is_paused() }))
+            }
+            "stats" => Ok(json!({
+                "current": self.engine.summary(),
+                "total_sprints": self.stats.total_sprints,
+                "best_wpm_by_mode": self.stats.best_wpm_by_mode,
+            })),
+            _ => Err(format!("unknown method: {name}")),
+        }
+    }
+
+    fn save_state(&self) -> Option<Value> {
+        Some(json!({
+            "mode": self.engine.mode().slug(),
+            "total_sprints": self.stats.total_sprints,
+        }))
+    }
+}
+
+fn now_seed() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(42, |d| d.as_secs())
+}
