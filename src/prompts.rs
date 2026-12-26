@@ -82,16 +82,16 @@ const ENGLISH_WORDS: &[&str] = &[
     "design", "diff", "driver", "engine", "error", "event", "fast", "fetch", "field", "filter",
     "focus", "format", "frame", "future", "graph", "guard", "handle", "health", "helper", "host",
     "index", "input", "kernel", "layout", "ledger", "level", "limit", "linear", "listen", "local",
-    "logic", "match", "memory", "merge", "method", "metric", "model", "module", "native", "network",
-    "notify", "object", "option", "output", "packet", "pane", "parse", "patch", "pause", "pipe",
-    "pixel", "plain", "plugin", "policy", "portal", "prefix", "prompt", "proxy", "query", "queue",
-    "range", "ready", "record", "render", "replay", "report", "reset", "result", "resume", "retry",
-    "route", "runner", "safety", "scale", "schema", "scope", "screen", "script", "search", "select",
-    "server", "shadow", "shell", "signal", "simple", "slice", "smooth", "socket", "source", "spawn",
-    "split", "sprint", "stack", "state", "static", "status", "stream", "strict", "string", "struct",
-    "style", "submit", "switch", "symbol", "system", "table", "target", "terminal", "thread",
-    "timer", "token", "trace", "trait", "tunnel", "typed", "update", "value", "vector", "verify",
-    "window", "worker", "write",
+    "logic", "match", "memory", "merge", "method", "metric", "model", "module", "native",
+    "network", "notify", "object", "option", "output", "packet", "pane", "parse", "patch", "pause",
+    "pipe", "pixel", "plain", "plugin", "policy", "portal", "prefix", "prompt", "proxy", "query",
+    "queue", "range", "ready", "record", "render", "replay", "report", "reset", "result", "resume",
+    "retry", "route", "runner", "safety", "scale", "schema", "scope", "screen", "script", "search",
+    "select", "server", "shadow", "shell", "signal", "simple", "slice", "smooth", "socket",
+    "source", "spawn", "split", "sprint", "stack", "state", "static", "status", "stream", "strict",
+    "string", "struct", "style", "submit", "switch", "symbol", "system", "table", "target",
+    "terminal", "thread", "timer", "token", "trace", "trait", "tunnel", "typed", "update", "value",
+    "vector", "verify", "window", "worker", "write",
 ];
 
 const RUST_SNIPPETS: &[&str] = &[
@@ -186,7 +186,9 @@ fn collect_source_lines(dir: &Path, depth: usize, out: &mut Vec<String>) {
         let path = entry.path();
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
-        if name_str.starts_with('.') || matches!(name_str.as_ref(), "target" | "node_modules" | "dist") {
+        if name_str.starts_with('.')
+            || matches!(name_str.as_ref(), "target" | "node_modules" | "dist")
+        {
             continue;
         }
         if path.is_dir() {

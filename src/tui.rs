@@ -68,7 +68,10 @@ pub async fn run_tui(
             .map_or_else(|_| AttentionBoard::new(), |g| g.clone());
 
         let alerts_now = board_snapshot.attention_count();
-        if !demo_mode && alerts_now > last_alert_count && engine.is_started() && !engine.is_finished()
+        if !demo_mode
+            && alerts_now > last_alert_count
+            && engine.is_started()
+            && !engine.is_finished()
         {
             engine.pause();
         }
@@ -132,7 +135,8 @@ pub async fn run_tui(
                     }
                     KeyCode::F(3) => {
                         seed = seed.wrapping_add(1);
-                        engine = TypingEngine::new(PromptMode::CodeRust, seed, repo_root.as_deref());
+                        engine =
+                            TypingEngine::new(PromptMode::CodeRust, seed, repo_root.as_deref());
                         recorded_finish = false;
                     }
                     KeyCode::F(4) => {
@@ -197,8 +201,16 @@ fn draw_ui(
         Color::DarkGray
     };
     let attention = Paragraph::new(board.summary_line())
-        .style(Style::default().fg(banner_color).add_modifier(Modifier::BOLD))
-        .block(Block::default().borders(Borders::ALL).title(" Rex Attention "));
+        .style(
+            Style::default()
+                .fg(banner_color)
+                .add_modifier(Modifier::BOLD),
+        )
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Rex Attention "),
+        );
     f.render_widget(attention, chunks[0]);
 
     // 2. Live HUD + Progress Gauge
@@ -299,8 +311,11 @@ fn draw_ui(
             ),
         ]),
     ];
-    let stats_box = Paragraph::new(footer_lines)
-        .block(Block::default().borders(Borders::ALL).title(" Session Analytics "));
+    let stats_box = Paragraph::new(footer_lines).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(" Session Analytics "),
+    );
     f.render_widget(stats_box, chunks[3]);
 
     // 5. Key Hints

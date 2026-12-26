@@ -21,6 +21,7 @@ use std::path::PathBuf;
 /// Attention-aware WPM typing test for Superlogical Rex.
 #[derive(Debug, Parser)]
 #[command(name = "rex-wpm", version, about)]
+#[allow(clippy::struct_excessive_bools)]
 struct Cli {
     /// Prompt mode: words-15, words-30, rust, code, repo.
     #[arg(short, long, default_value = "words-15")]

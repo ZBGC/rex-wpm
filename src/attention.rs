@@ -82,10 +82,7 @@ impl AttentionBoard {
 
     /// Count of panes currently waiting on human attention (`blocked`, `error`, `done`).
     pub fn attention_count(&self) -> usize {
-        self.panes
-            .values()
-            .filter(|p| p.needs_attention())
-            .count()
+        self.panes.values().filter(|p| p.needs_attention()).count()
     }
 
     /// Returns the highest-priority pane needing attention (`blocked` > `error` > `done`).
@@ -108,19 +105,20 @@ impl AttentionBoard {
         }
         let working = self.working_count();
         let waiting = self.attention_count();
-        if let Some(alert) = self.top_alert() {
-            let who = alert
-                .app
-                .as_deref()
-                .or(alert.label.as_deref())
-                .unwrap_or(&alert.block_id);
-            let msg = alert.message.as_deref().unwrap_or("needs your attention");
-            format!(
-                "REX ATTENTION · {working} working · {waiting} waiting — [{who}: {msg}] (Ctrl+J to jump)"
-            )
-        } else {
-            format!("REX LIVE · {working} working · 0 waiting · all agents humming")
-        }
+        self.top_alert().map_or_else(
+            || format!("REX LIVE · {working} working · 0 waiting · all agents humming"),
+            |alert| {
+                let who = alert
+                    .app
+                    .as_deref()
+                    .or(alert.label.as_deref())
+                    .unwrap_or(&alert.block_id);
+                let msg = alert.message.as_deref().unwrap_or("needs your attention");
+                format!(
+                    "REX ATTENTION · {working} working · {waiting} waiting — [{who}: {msg}] (Ctrl+J to jump)"
+                )
+            },
+        )
     }
 }
 

@@ -2,11 +2,10 @@
 name = "rex-wpm"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.88"
 license = "MIT"
 description = "Attention-aware WPM typing test TUI and custom non-terminal block for Superlogical Rex"
 repository = "https://github.com/ZBGC/rex-wpm"
-homepage = "https://github.com/ZBGC/rex-wpm"
 authors = ["ZBGC"]
 keywords = ["rex", "typing", "wpm", "tui", "ratatui"]
 categories = ["command-line-utilities", "games"]

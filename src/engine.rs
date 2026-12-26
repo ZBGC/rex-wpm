@@ -117,16 +117,6 @@ impl TypingEngine {
         Some(limit.saturating_sub(elapsed_secs))
     }
 
-    /// Target characters.
-    pub fn target(&self) -> &[char] {
-        &self.target
-    }
-
-    /// Typed characters so far.
-    pub fn typed(&self) -> &[char] {
-        &self.typed
-    }
-
     /// Current correct character streak.
     pub const fn current_streak(&self) -> usize {
         self.current_streak

@@ -3,9 +3,7 @@
 use crate::engine::{render_sparkline, CharState, TypingEngine};
 use crate::prompts::PromptMode;
 use crate::stats::StatsStore;
-use rex_rs::block::{
-    BlockMethodSpec, BlockSpec, Frame, KeyEvent, RexBlock, Span, Style,
-};
+use rex_rs::block::{BlockMethodSpec, BlockSpec, Frame, KeyEvent, RexBlock, Span, Style};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -123,13 +121,10 @@ impl RexBlock for WpmBlock {
         let wrong_st = Style::plain().fg("#ffffff").bg("#c2504a").bold();
         let cursor_st = Style::plain().fg("#0c1116").bg("#e0a050").bold();
 
-        let timer = self
-            .engine
-            .remaining_secs()
-            .map_or_else(
-                || format!("{:.1}s", self.engine.elapsed_ms() as f64 / 1000.0),
-                |s| format!("{s}s left"),
-            );
+        let timer = self.engine.remaining_secs().map_or_else(
+            || format!("{:.1}s", self.engine.elapsed_ms() as f64 / 1000.0),
+            |s| format!("{s}s left"),
+        );
         let pb = self
             .stats
             .best_for(self.engine.mode().slug())
@@ -261,8 +256,9 @@ impl RexBlock for WpmBlock {
                     .get("mode")
                     .and_then(Value::as_str)
                     .ok_or_else(|| "missing required 'mode' string".to_owned())?;
-                let mode = PromptMode::parse(raw)
-                    .ok_or_else(|| format!("unknown mode '{raw}' (use words-15, words-30, rust, code, repo)"))?;
+                let mode = PromptMode::parse(raw).ok_or_else(|| {
+                    format!("unknown mode '{raw}' (use words-15, words-30, rust, code, repo)")
+                })?;
                 self.restart(mode);
                 Ok(json!({ "mode": mode.slug() }))
             }
