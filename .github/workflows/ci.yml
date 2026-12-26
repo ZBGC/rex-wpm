@@ -55,7 +55,7 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: advisories licenses bans sources
+          command-arguments: advisories licenses bans sources
 
   typos:
     name: Spell Check
