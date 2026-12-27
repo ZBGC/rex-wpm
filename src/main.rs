@@ -13,10 +13,11 @@ use crate::block::WpmBlock;
 use crate::prompts::PromptMode;
 use crate::stats::StatsStore;
 use clap::Parser;
-use rex_rs::block::{generate_block_lua, generate_init_lua, BlockRuntime};
+use rexkit::block::{generate_block_lua_with, generate_init_lua, BlockLuaOptions, BlockRuntime};
 use std::env;
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// Attention-aware WPM typing test for Superlogical Rex.
 #[derive(Debug, Parser)]
@@ -56,8 +57,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let plugin_dir = dir.join("rex_wpm");
         fs::create_dir_all(&plugin_dir)?;
         let spec = WpmBlock::block_spec();
+        let options = BlockLuaOptions::default().tick_interval(Duration::from_millis(250));
         fs::write(plugin_dir.join("init.lua"), generate_init_lua(&spec))?;
-        fs::write(plugin_dir.join("block.lua"), generate_block_lua(&spec))?;
+        fs::write(
+            plugin_dir.join("block.lua"),
+            generate_block_lua_with(&spec, &options),
+        )?;
         println!("Wrote Rex plugin files to {}", plugin_dir.display());
         return Ok(());
     }

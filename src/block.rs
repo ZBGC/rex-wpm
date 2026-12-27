@@ -3,7 +3,8 @@
 use crate::engine::{render_sparkline, CharState, TypingEngine};
 use crate::prompts::PromptMode;
 use crate::stats::StatsStore;
-use rex_rs::block::{BlockMethodSpec, BlockSpec, Frame, KeyEvent, RexBlock, Span, Style};
+use rexkit::block::{BlockMethodSpec, BlockSpec, Frame, KeyEvent, RexBlock, Span, Style};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,6 +15,17 @@ pub struct WpmBlock {
     stats: StatsStore,
     seed: u64,
     recorded_finish: bool,
+    clock_ms: u64,
+}
+
+/// Everything about a sprint. Rex runs a new process for each event, so all of it is saved.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    engine: TypingEngine,
+    seed: u64,
+    recorded_finish: bool,
+    /// When the engine's timer last advanced, in Unix milliseconds.
+    clock_ms: u64,
 }
 
 impl WpmBlock {
@@ -25,6 +37,22 @@ impl WpmBlock {
             stats: StatsStore::load(),
             seed,
             recorded_finish: false,
+            clock_ms: now_ms(),
+        }
+    }
+
+    /// Advances the engine's timer to now, and records the sprint if that or a key finished it.
+    fn catch_up(&mut self) {
+        let now = now_ms();
+        self.engine.tick(now.saturating_sub(self.clock_ms));
+        self.clock_ms = now;
+        self.record_finish();
+    }
+
+    fn record_finish(&mut self) {
+        if self.engine.is_finished() && !self.recorded_finish {
+            self.stats.record(&self.engine.summary());
+            self.recorded_finish = true;
         }
     }
 
@@ -103,14 +131,11 @@ impl RexBlock for WpmBlock {
     }
 
     fn on_init(&mut self, state: Option<Value>) {
-        if let Some(mode_str) = state
-            .as_ref()
-            .and_then(|s| s.get("mode"))
-            .and_then(Value::as_str)
-        {
-            if let Some(mode) = PromptMode::parse(mode_str) {
-                self.restart(mode);
-            }
+        if let Some(saved) = state.and_then(|s| serde_json::from_value::<Saved>(s).ok()) {
+            self.engine = saved.engine;
+            self.seed = saved.seed;
+            self.recorded_finish = saved.recorded_finish;
+            self.clock_ms = saved.clock_ms;
         }
     }
 
@@ -204,6 +229,7 @@ impl RexBlock for WpmBlock {
     }
 
     fn on_key(&mut self, event: KeyEvent) {
+        self.catch_up();
         if event.ctrl && event.key.eq_ignore_ascii_case("m") {
             let next = self.engine.mode().next();
             self.restart(next);
@@ -215,32 +241,24 @@ impl RexBlock for WpmBlock {
             "Backspace" => self.engine.backspace(),
             "Space" => {
                 self.engine.push_char(' ');
-                self.engine.tick(120);
             }
             s if s.chars().count() == 1 && !event.ctrl && !event.alt => {
                 if let Some(ch) = s.chars().next() {
                     self.engine.push_char(ch);
-                    self.engine.tick(120);
                 }
             }
             _ => {}
         }
 
-        if self.engine.is_finished() && !self.recorded_finish {
-            self.stats.record(&self.engine.summary());
-            self.recorded_finish = true;
-        }
+        self.record_finish();
     }
 
-    fn on_tick(&mut self, elapsed_ms: u64) {
-        self.engine.tick(elapsed_ms);
-        if self.engine.is_finished() && !self.recorded_finish {
-            self.stats.record(&self.engine.summary());
-            self.recorded_finish = true;
-        }
+    fn on_tick(&mut self, _elapsed_ms: u64) {
+        self.catch_up();
     }
 
     fn on_method(&mut self, name: &str, args: Value) -> Result<Value, String> {
+        self.catch_up();
         match name {
             "start" => {
                 let mode = args
@@ -280,15 +298,54 @@ impl RexBlock for WpmBlock {
     }
 
     fn save_state(&self) -> Option<Value> {
-        Some(json!({
-            "mode": self.engine.mode().slug(),
-            "total_sprints": self.stats.total_sprints,
-        }))
+        serde_json::to_value(Saved {
+            engine: self.engine.clone(),
+            seed: self.seed,
+            recorded_finish: self.recorded_finish,
+            clock_ms: self.clock_ms,
+        })
+        .ok()
     }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 fn now_seed() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(42, |d| d.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(key: &str) -> KeyEvent {
+        KeyEvent {
+            key: key.to_owned(),
+            ctrl: false,
+            alt: false,
+            shift: false,
+        }
+    }
+
+    #[test]
+    fn a_sprint_continues_in_the_next_process() {
+        let mut first = WpmBlock::new();
+        first.engine = TypingEngine::from_prompt(PromptMode::CodeRust, "a b");
+        first.on_key(key("a"));
+        let mut state = first.save_state().expect("state");
+        state["clock_ms"] = json!(now_ms() - 2000);
+
+        let mut second = WpmBlock::new();
+        second.on_init(Some(state));
+        second.on_key(key("Space"));
+        assert!(!second.engine.is_finished());
+        assert_eq!(second.engine.correct_chars_now(), 2);
+        assert!((2000..3000).contains(&second.engine.elapsed_ms()));
+    }
 }

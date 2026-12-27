@@ -15,7 +15,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Gauge, Paragraph, Wrap};
 use ratatui::Terminal;
-use rex_rs::osc::{ProgramStatus, StatusState};
+use rexkit::osc::{ProgramStatus, StatusState};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

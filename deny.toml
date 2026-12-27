@@ -23,10 +23,10 @@ allow = [
 
 [bans]
 multiple-versions = "warn"
-# Git dependency on ZBGC/rex-rs until published to crates.io; tighten to "deny" post-release.
+# Git dependency on ZBGC/rexkit until published to crates.io; tighten to "deny" post-release.
 wildcards = "warn"
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = ["https://github.com/ZBGC/rex-rs"]
+allow-git = ["https://github.com/ZBGC/rexkit"]
