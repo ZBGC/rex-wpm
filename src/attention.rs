@@ -1,7 +1,7 @@
-//! Live Rex attention board tracker powered by `rex_rs::api` and `rex_rs::osc`.
+//! Live Rex attention board tracker powered by `rexkit::api` and `rexkit::osc`.
 
-use rex_rs::api::{FocusBlockRequest, PaneAttention, RexClient};
-use rex_rs::osc::StatusState;
+use rexkit::api::{FocusBlockRequest, PaneAttention, RexClient};
+use rexkit::osc::StatusState;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -43,7 +43,7 @@ impl AttentionBoard {
                 label: Some("agy".to_owned()),
                 app: Some("antigravity".to_owned()),
                 state: "blocked".to_owned(),
-                message: Some("Approve PR draft for rex-rs?".to_owned()),
+                message: Some("Approve PR draft for rexkit?".to_owned()),
             },
         );
         Self {
@@ -142,7 +142,7 @@ pub fn spawn_rex_watcher(board: Arc<Mutex<AttentionBoard>>) {
     });
 }
 
-/// Jumps Rex focus to the given pane using `rex_rs::api::RexClient`.
+/// Jumps Rex focus to the given pane using `rexkit::api::RexClient`.
 pub async fn jump_to_pane(pane: &PaneAttention) -> bool {
     let client = RexClient::from_env();
     client

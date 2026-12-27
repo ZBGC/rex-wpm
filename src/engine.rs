@@ -40,7 +40,7 @@ pub struct SprintSummary {
 }
 
 /// Stateful typing test session.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TypingEngine {
     mode: PromptMode,
     target: Vec<char>,

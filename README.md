@@ -3,7 +3,7 @@
 [![CI](https://github.com/ZBGC/rex-wpm/actions/workflows/ci.yml/badge.svg)](https://github.com/ZBGC/rex-wpm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-An **attention-aware WPM typing test** built in Rust for **[Superlogical Rex](https://www.superlogical.com/rex)** — powered by **[rex-rs](https://github.com/ZBGC/rex-rs)**.
+An **attention-aware WPM typing test** built in Rust for **[Superlogical Rex](https://www.superlogical.com/rex)** — powered by **[rexkit](https://github.com/ZBGC/rexkit)**.
 
 Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI (`agy`) are working: knock out a 15s/30s English, Rust code, or live git-repo typing sprint, and the instant an agent pane triggers an **OSC 7501 attention event** (`blocked`, `error`, or `done`), `rex-wpm` pauses your timer and lets you jump straight back with **`Ctrl+J`**.
 
@@ -12,7 +12,7 @@ Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI
 
 ## Features
 
-- **Attention-Aware Agent Bar:** Subscribes to `rex events` via `rex-rs` and shows live working/waiting counts across sessions. Auto-pauses when an agent needs approval and jumps directly to it on `Ctrl+J`.
+- **Attention-Aware Agent Bar:** Subscribes to `rex events` via `rexkit` and shows live working/waiting counts across sessions. Auto-pauses when an agent needs approval and jumps directly to it on `Ctrl+J`.
 - **Multiple Typing Modes:**
   - `F1` — English 15s sprint
   - `F2` — English 30s sprint
