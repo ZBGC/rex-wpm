@@ -298,11 +298,14 @@ fn draw_ui(
         .collect();
 
     let title = if engine.is_paused() {
-        " PAUSED — type any character to resume "
+        " PAUSED — type any character to resume ".to_owned()
     } else if engine.is_finished() {
-        " SPRINT COMPLETE — press Tab for a new sprint "
+        engine.summary().rank().map_or_else(
+            || " SPRINT COMPLETE — press Tab for a new sprint ".to_owned(),
+            |rank| format!(" SPRINT COMPLETE — {rank} — press Tab for a new sprint "),
+        )
     } else {
-        " Type below "
+        " Type below ".to_owned()
     };
     let canvas = Paragraph::new(lines).block(Block::default().borders(Borders::ALL).title(title));
     f.render_widget(canvas, chunks[2]);
