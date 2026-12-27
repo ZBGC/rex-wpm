@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn stats_from_the_30_second_mode_still_load() {
         let json = r#"{"total_sprints":1,"best_wpm_by_mode":{"words-30":80.0},"weak_keys":{},
-            "recent":[{"mode":"words-30","wpm":80.0,"raw_wpm":80.0,"accuracy":100.0,
+            "recent":[{"mode":"words30","wpm":80.0,"raw_wpm":80.0,"accuracy":100.0,
             "best_streak":1,"elapsed_ms":30000,"wpm_samples":[],"missed_keys":{}}]}"#;
         let store: StatsStore = serde_json::from_str(json).expect("stats");
         assert_eq!(store.total_sprints, 1);

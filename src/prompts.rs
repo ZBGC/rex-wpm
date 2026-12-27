@@ -11,7 +11,7 @@ pub enum PromptMode {
     /// Common English words sprint.
     Words15,
     /// Common English words 60-second sprint. It replaced a 30-second one, which saved stats name.
-    #[serde(alias = "words-30")]
+    #[serde(alias = "words30")]
     Words60,
     /// Common English words until no coding agent is working.
     Agents,
