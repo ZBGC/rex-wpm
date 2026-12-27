@@ -10,8 +10,11 @@ use std::path::Path;
 pub enum PromptMode {
     /// Common English words sprint.
     Words15,
-    /// Common English words 30-second sprint.
-    Words30,
+    /// Common English words 60-second sprint. It replaced a 30-second one, which saved stats name.
+    #[serde(alias = "words30")]
+    Words60,
+    /// Common English words until no coding agent is working.
+    Agents,
     /// Idiomatic Rust syntax and stdlib snippets.
     CodeRust,
     /// TypeScript / Go / Python engineering snippets.
@@ -25,7 +28,8 @@ impl PromptMode {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Words15 => "English 15s",
-            Self::Words30 => "English 30s",
+            Self::Words60 => "English 60s",
+            Self::Agents => "Until agents finish",
             Self::CodeRust => "Rust Code",
             Self::CodeMulti => "Polyglot Code",
             Self::Repo => "Repo Lines",
@@ -36,7 +40,8 @@ impl PromptMode {
     pub const fn slug(self) -> &'static str {
         match self {
             Self::Words15 => "words-15",
-            Self::Words30 => "words-30",
+            Self::Words60 => "words-60",
+            Self::Agents => "agents",
             Self::CodeRust => "rust",
             Self::CodeMulti => "code",
             Self::Repo => "repo",
@@ -47,7 +52,8 @@ impl PromptMode {
     pub fn parse(slug: &str) -> Option<Self> {
         match slug.to_ascii_lowercase().as_str() {
             "words" | "words-15" | "15" => Some(Self::Words15),
-            "words-30" | "30" => Some(Self::Words30),
+            "words-60" | "60" => Some(Self::Words60),
+            "agents" | "until-agents-finish" => Some(Self::Agents),
             "rust" | "rs" | "code-rust" => Some(Self::CodeRust),
             "code" | "polyglot" | "code-multi" => Some(Self::CodeMulti),
             "repo" | "workspace" => Some(Self::Repo),
@@ -59,16 +65,17 @@ impl PromptMode {
     pub const fn time_limit_secs(self) -> Option<u64> {
         match self {
             Self::Words15 => Some(15),
-            Self::Words30 => Some(30),
-            Self::CodeRust | Self::CodeMulti | Self::Repo => None,
+            Self::Words60 => Some(60),
+            Self::Agents | Self::CodeRust | Self::CodeMulti | Self::Repo => None,
         }
     }
 
     /// Cycles to the next mode in order.
     pub const fn next(self) -> Self {
         match self {
-            Self::Words15 => Self::Words30,
-            Self::Words30 => Self::CodeRust,
+            Self::Words15 => Self::Words60,
+            Self::Words60 => Self::Agents,
+            Self::Agents => Self::CodeRust,
             Self::CodeRust => Self::CodeMulti,
             Self::CodeMulti => Self::Repo,
             Self::Repo => Self::Words15,
@@ -114,7 +121,8 @@ const POLYGLOT_SNIPPETS: &[&str] = &[
 pub fn generate_prompt(mode: PromptMode, seed: u64, repo_root: Option<&Path>) -> String {
     match mode {
         PromptMode::Words15 => sample_words(seed, 38),
-        PromptMode::Words30 => sample_words(seed, 72),
+        PromptMode::Words60 => sample_words(seed, 200),
+        PromptMode::Agents => sample_words(seed, 60),
         PromptMode::CodeRust => {
             let idx = (seed as usize) % RUST_SNIPPETS.len();
             let next = (idx + 1) % RUST_SNIPPETS.len();
@@ -134,7 +142,8 @@ pub fn generate_prompt(mode: PromptMode, seed: u64, repo_root: Option<&Path>) ->
     }
 }
 
-fn sample_words(seed: u64, count: usize) -> String {
+/// Returns `count` random words. The same `seed` gives the same words.
+pub fn sample_words(seed: u64, count: usize) -> String {
     let mut state = seed ^ 0x9E37_79B9_7F4A_7C15;
     let mut out = Vec::with_capacity(count);
     let mut prev = usize::MAX;
