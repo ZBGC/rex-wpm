@@ -1,9 +1,12 @@
 //! Native Rex `1.1.0-preview.2+` custom non-terminal block implementation powered by `rex-block`.
 
-use crate::engine::{render_sparkline, CharState, TypingEngine};
+use crate::attention::{AgentWatch, APP};
+use crate::engine::{render_sparkline, visible_rows, CharState, TypingEngine};
 use crate::prompts::PromptMode;
 use crate::stats::StatsStore;
-use rexkit::block::{BlockMethodSpec, BlockSpec, Frame, KeyEvent, RexBlock, Span, Style};
+use rexkit::block::{
+    AgentStatus, BlockMethodSpec, BlockSpec, Frame, KeyEvent, RexBlock, Span, Style,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -16,6 +19,7 @@ pub struct WpmBlock {
     seed: u64,
     recorded_finish: bool,
     clock_ms: u64,
+    watch: AgentWatch,
 }
 
 /// Everything about a sprint. Rex runs a new process for each event, so all of it is saved.
@@ -26,6 +30,8 @@ struct Saved {
     recorded_finish: bool,
     /// When the engine's timer last advanced, in Unix milliseconds.
     clock_ms: u64,
+    #[serde(default)]
+    watch: AgentWatch,
 }
 
 impl WpmBlock {
@@ -38,6 +44,7 @@ impl WpmBlock {
             seed,
             recorded_finish: false,
             clock_ms: now_ms(),
+            watch: AgentWatch::default(),
         }
     }
 
@@ -84,13 +91,13 @@ impl WpmBlock {
             methods: vec![
                 BlockMethodSpec {
                     name: "start".to_owned(),
-                    description: "Start a fresh typing sprint (optional mode: words-15, words-30, rust, code, repo).".to_owned(),
+                    description: "Start a fresh typing sprint (optional mode: words-15, words-60, agents, rust, code, repo).".to_owned(),
                     args: start_args,
                     keys: Some("Tab".to_owned()),
                 },
                 BlockMethodSpec {
                     name: "mode".to_owned(),
-                    description: "Switch typing mode (words-15, words-30, rust, code, repo)."
+                    description: "Switch typing mode (words-15, words-60, agents, rust, code, repo)."
                         .to_owned(),
                     args: mode_args,
                     keys: None,
@@ -136,6 +143,7 @@ impl RexBlock for WpmBlock {
             self.seed = saved.seed;
             self.recorded_finish = saved.recorded_finish;
             self.clock_ms = saved.clock_ms;
+            self.watch = saved.watch;
         }
     }
 
@@ -175,12 +183,10 @@ impl RexBlock for WpmBlock {
         );
 
         let max_cols = usize::from(frame.width.saturating_sub(4)).max(20);
+        let max_rows = usize::from(frame.height.saturating_sub(6)).max(1);
         let states = self.engine.char_states();
         let mut row: u16 = 3;
-        for chunk in states.chunks(max_cols) {
-            if row >= frame.height.saturating_sub(3) {
-                break;
-            }
+        for chunk in visible_rows(&states, max_cols, max_rows) {
             let spans: Vec<Span> = chunk
                 .iter()
                 .map(|&(ch, st)| {
@@ -200,13 +206,23 @@ impl RexBlock for WpmBlock {
         if self.engine.is_finished() {
             let summary = self.engine.summary();
             let spark = render_sparkline(&summary.wpm_samples);
+            let done = if self.engine.mode() == PromptMode::Agents {
+                self.watch.summary()
+            } else {
+                "DONE".to_owned()
+            };
             frame.print(
                 2,
                 frame.height.saturating_sub(2),
                 vec![Span::styled(
                     format!(
-                        "DONE · {:.1} WPM (raw {:.1}) · {:.1}% acc · streak {} · {}",
-                        summary.wpm, summary.raw_wpm, summary.accuracy, summary.best_streak, spark
+                        "{} · {:.1} WPM (raw {:.1}) · {:.1}% acc · streak {} · {}",
+                        done,
+                        summary.wpm,
+                        summary.raw_wpm,
+                        summary.accuracy,
+                        summary.best_streak,
+                        spark
                     ),
                     Style::plain().fg("#6fc28b").bold(),
                 )],
@@ -217,6 +233,13 @@ impl RexBlock for WpmBlock {
                 frame.height.saturating_sub(2),
                 "PAUSED — start typing to resume",
                 Style::plain().fg("#e0a050").bold(),
+            );
+        } else if self.engine.mode() == PromptMode::Agents {
+            frame.print_styled(
+                2,
+                frame.height.saturating_sub(2),
+                format!("{} · the sprint ends when they stop", self.watch.summary()),
+                dim.clone(),
             );
         }
 
@@ -257,6 +280,16 @@ impl RexBlock for WpmBlock {
         self.catch_up();
     }
 
+    fn on_agents(&mut self, agents: &[AgentStatus]) {
+        let others = agents.iter().filter(|a| a.app.as_deref() != Some(APP));
+        let stopped = self.watch.update(others.map(|a| a.state.as_str()));
+        if stopped && self.engine.mode() == PromptMode::Agents && !self.engine.is_finished() {
+            self.catch_up();
+            self.engine.finish();
+            self.record_finish();
+        }
+    }
+
     fn on_method(&mut self, name: &str, args: Value) -> Result<Value, String> {
         self.catch_up();
         match name {
@@ -275,7 +308,9 @@ impl RexBlock for WpmBlock {
                     .and_then(Value::as_str)
                     .ok_or_else(|| "missing required 'mode' string".to_owned())?;
                 let mode = PromptMode::parse(raw).ok_or_else(|| {
-                    format!("unknown mode '{raw}' (use words-15, words-30, rust, code, repo)")
+                    format!(
+                        "unknown mode '{raw}' (use words-15, words-60, agents, rust, code, repo)"
+                    )
                 })?;
                 self.restart(mode);
                 Ok(json!({ "mode": mode.slug() }))
@@ -303,6 +338,7 @@ impl RexBlock for WpmBlock {
             seed: self.seed,
             recorded_finish: self.recorded_finish,
             clock_ms: self.clock_ms,
+            watch: self.watch.clone(),
         })
         .ok()
     }
@@ -331,6 +367,25 @@ mod tests {
             alt: false,
             shift: false,
         }
+    }
+
+    #[test]
+    fn a_sprint_ends_when_the_agents_stop() {
+        let status = |app: &str, state: &str| AgentStatus {
+            app: Some(app.to_owned()),
+            state: state.to_owned(),
+            ..AgentStatus::default()
+        };
+        let mut block = WpmBlock::new();
+        // Never recorded, so that the test leaves the user's stats alone.
+        block.recorded_finish = true;
+        block.engine = TypingEngine::new(PromptMode::Agents, 1, None);
+        block.on_agents(&[status("claude-code", "working")]);
+        block.on_key(key("a"));
+        block.on_agents(&[status("claude-code", "working"), status(APP, "done")]);
+        assert!(!block.engine.is_finished());
+        block.on_agents(&[status("claude-code", "done"), status(APP, "working")]);
+        assert!(block.engine.is_finished());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Core pure-Rust typing test engine with live WPM, accuracy, sparkline, and pause/resume.
 
-use crate::prompts::{generate_prompt, PromptMode};
+use crate::prompts::{generate_prompt, sample_words, PromptMode};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -117,6 +117,13 @@ impl TypingEngine {
         Some(limit.saturating_sub(elapsed_secs))
     }
 
+    /// Ends the sprint now, if it has started.
+    pub const fn finish(&mut self) {
+        if self.started {
+            self.finished = true;
+        }
+    }
+
     /// Current correct character streak.
     pub const fn current_streak(&self) -> usize {
         self.current_streak
@@ -190,8 +197,21 @@ impl TypingEngine {
             *self.missed_keys.entry(expected).or_insert(0) += 1;
         }
 
+        if self.mode == PromptMode::Agents {
+            self.extend_target();
+        }
         if self.typed.len() >= self.target.len() {
             self.finished = true;
+        }
+    }
+
+    /// Adds words before the typist runs out, since only the agents end this mode.
+    fn extend_target(&mut self) {
+        const AHEAD: usize = 200;
+        if self.target.len() - self.typed.len() < AHEAD {
+            self.target.push(' ');
+            let words = sample_words(self.target.len() as u64, 60);
+            self.target.extend(words.chars());
         }
     }
 
@@ -263,6 +283,9 @@ impl TypingEngine {
 
     /// Progress fraction (`0.0..=1.0`).
     pub fn progress(&self) -> f64 {
+        if self.mode == PromptMode::Agents {
+            return 0.0;
+        }
         if let Some(limit) = self.mode.time_limit_secs() {
             let denom = (limit.saturating_mul(1000)) as f64;
             if denom > 0.0 {
@@ -288,6 +311,37 @@ impl TypingEngine {
             missed_keys: self.missed_keys.clone(),
         }
     }
+}
+
+/// Splits a prompt into rows of at most `width` characters, at spaces, and returns up to `height`
+/// of them. They start at the row before the cursor's, so that the cursor is always in view.
+pub fn visible_rows(
+    states: &[(char, CharState)],
+    width: usize,
+    height: usize,
+) -> Vec<&[(char, CharState)]> {
+    let width = width.max(1);
+    let mut rows = Vec::new();
+    let mut rest = states;
+    while !rest.is_empty() {
+        let row = if rest.len() <= width {
+            rest.len()
+        } else {
+            let space = rest[..width].iter().rposition(|&(ch, _)| ch == ' ');
+            space.map_or(width, |at| at + 1)
+        };
+        let (head, tail) = rest.split_at(row);
+        rows.push(head);
+        rest = tail;
+    }
+    let cursor = rows
+        .iter()
+        .position(|row| row.iter().any(|&(_, state)| state == CharState::Cursor))
+        .unwrap_or_else(|| rows.len().saturating_sub(1));
+    let context = usize::from(height > 1);
+    let last_start = rows.len().saturating_sub(height);
+    let start = cursor.saturating_sub(context).min(last_start);
+    rows.into_iter().skip(start).take(height).collect()
 }
 
 /// Renders a slice of WPM samples as a compact Unicode sparkline (`▁▂▃▄▅▆▇█`).
@@ -333,6 +387,33 @@ mod tests {
         engine.tick(5000);
         assert_eq!(engine.elapsed_ms(), 1000);
         assert_eq!(engine.summary().missed_keys.get(&'u'), Some(&1));
+    }
+
+    #[test]
+    fn agents_mode_never_runs_out_of_words() {
+        let mut engine = TypingEngine::new(PromptMode::Agents, 1, None);
+        for _ in 0..3000 {
+            engine.push_char('x');
+        }
+        assert!(!engine.is_finished());
+        engine.finish();
+        assert!(engine.is_finished());
+    }
+
+    #[test]
+    fn rows_break_at_spaces_and_follow_the_cursor() {
+        let mut engine = TypingEngine::from_prompt(PromptMode::CodeRust, "aa bb cc dd ee");
+        let text = |engine: &TypingEngine| -> Vec<String> {
+            visible_rows(&engine.char_states(), 7, 2)
+                .iter()
+                .map(|row| row.iter().map(|&(ch, _)| ch).collect())
+                .collect()
+        };
+        assert_eq!(text(&engine), ["aa bb ", "cc dd "]);
+        for ch in "aa bb cc dd ".chars() {
+            engine.push_char(ch);
+        }
+        assert_eq!(text(&engine), ["cc dd ", "ee"]);
     }
 
     #[test]

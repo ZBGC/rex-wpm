@@ -24,7 +24,7 @@ use std::time::Duration;
 #[command(name = "rex-wpm", version, about)]
 #[allow(clippy::struct_excessive_bools)]
 struct Cli {
-    /// Prompt mode: words-15, words-30, rust, code, repo.
+    /// Prompt mode: words-15, words-60, agents, rust, code, repo.
     #[arg(short, long, default_value = "words-15")]
     mode: String,
 
@@ -57,7 +57,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let plugin_dir = dir.join("rex_wpm");
         fs::create_dir_all(&plugin_dir)?;
         let spec = WpmBlock::block_spec();
-        let options = BlockLuaOptions::default().tick_interval(Duration::from_millis(250));
+        let options = BlockLuaOptions::default()
+            .tick_interval(Duration::from_millis(250))
+            .watch_agents();
         fs::write(plugin_dir.join("init.lua"), generate_init_lua(&spec))?;
         fs::write(
             plugin_dir.join("block.lua"),
@@ -86,7 +88,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let mode = PromptMode::parse(&cli.mode).unwrap_or(PromptMode::Words15);
+    let mode = PromptMode::parse(&cli.mode).ok_or_else(|| {
+        format!(
+            "unknown mode '{}' (use words-15, words-60, agents, rust, code, repo)",
+            cli.mode
+        )
+    })?;
     let cwd = env::current_dir().ok();
     tui::run_tui(mode, cli.demo, cwd).await?;
     Ok(())

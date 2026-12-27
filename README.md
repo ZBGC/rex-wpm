@@ -5,19 +5,20 @@
 
 An **attention-aware WPM typing test** built in Rust for **[Superlogical Rex](https://www.superlogical.com/rex)** — powered by **[rexkit](https://github.com/ZBGC/rexkit)**.
 
-Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI (`agy`) are working: knock out a 15s/30s English, Rust code, or live git-repo typing sprint, and the instant an agent pane triggers an **OSC 7501 attention event** (`blocked`, `error`, or `done`), `rex-wpm` pauses your timer and lets you jump straight back with **`Ctrl+J`**.
+Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI (`agy`) are working: knock out a 15s/60s English, Rust code, or live git-repo typing sprint, and the instant an agent pane triggers an **OSC 7501 attention event** (`blocked`, `error`, or `done`), `rex-wpm` pauses your timer and lets you jump straight back with **`Ctrl+J`**.
 
 <!-- Once recorded with VHS (`vhs demo/demo.tape`), the GIF renders right here: -->
 <!-- ![rex-wpm demo](demo/rex-wpm-demo.gif) -->
 
 ## Features
 
-- **Attention-Aware Agent Bar:** Subscribes to `rex events` via `rexkit` and shows live working/waiting counts across sessions. Auto-pauses when an agent needs approval and jumps directly to it on `Ctrl+J`.
+- **Attention-Aware Agent Bar:** Reads every agent's status via `rexkit` and shows live working/waiting counts across sessions. Auto-pauses when an agent needs approval and jumps directly to it on `Ctrl+J`.
 - **Multiple Typing Modes:**
   - `F1` — English 15s sprint
-  - `F2` — English 30s sprint
+  - `F2` — English 60s sprint
   - `F3` — Idiomatic Rust code snippets
   - `F4` — **Repo mode** (pulls real lines from your current git repository!)
+  - `F5` — **Until agents finish:** keep typing until no coding agent is working. The sprint ends when the last one is done or needs you.
 - **Session Analytics:** Live net WPM, raw WPM, accuracy %, streak, per-second Unicode WPM sparkline, and local persistent personal bests + weak-key tracking.
 - **Two Ways to Run:**
   - **Standalone Ratatui TUI** (`rex-wpm`) — works in Rex panes, Ghostty, Windows Terminal, or macOS Terminal, emitting OSC 7501 status pills automatically.
@@ -58,6 +59,7 @@ rex.bind("ctrl+space>w", "rex_wpm_open")
 Call block methods from scripts or coding agents:
 ```bash
 rex block call -b rex_wpm start '{"mode":"rust"}'
+rex block call -b rex_wpm start '{"mode":"agents"}'   # until no agent is working
 rex block call -b rex_wpm stats
 ```
 

@@ -1,7 +1,7 @@
 //! Standalone Ratatui TUI with live Rex agent attention bar and OSC 7501 emission.
 
-use crate::attention::{jump_to_pane, spawn_rex_watcher, AttentionBoard};
-use crate::engine::{render_sparkline, CharState, TypingEngine};
+use crate::attention::{jump_to_pane, spawn_rex_watcher, AgentWatch, AttentionBoard, APP};
+use crate::engine::{render_sparkline, visible_rows, CharState, TypingEngine};
 use crate::prompts::PromptMode;
 use crate::stats::StatsStore;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -10,10 +10,10 @@ use crossterm::terminal::{
 };
 use crossterm::ExecutableCommand;
 use ratatui::backend::CrosstermBackend;
-use ratatui::layout::{Constraint, Direction, Layout};
+use ratatui::layout::{Constraint, Direction, Layout, Margin};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Gauge, Paragraph, Wrap};
+use ratatui::widgets::{Block, Borders, Gauge, Paragraph};
 use ratatui::Terminal;
 use rexkit::osc::{ProgramStatus, StatusState};
 use std::io;
@@ -38,7 +38,7 @@ pub async fn run_tui(
     }
 
     let _ = ProgramStatus::new(StatusState::Idle)
-        .with_app("rex-wpm")
+        .with_app(APP)
         .with_message("Ready for a typing sprint")
         .emit_to_stdout_if_tty();
 
@@ -56,6 +56,7 @@ pub async fn run_tui(
     let mut recorded_finish = false;
     let mut last_tick = Instant::now();
     let mut last_alert_count = 0usize;
+    let mut watch = AgentWatch::default();
 
     let run_result: io::Result<()> = loop {
         let now = Instant::now();
@@ -69,6 +70,7 @@ pub async fn run_tui(
 
         let alerts_now = board_snapshot.attention_count();
         if !demo_mode
+            && engine.mode() != PromptMode::Agents
             && alerts_now > last_alert_count
             && engine.is_started()
             && !engine.is_finished()
@@ -76,13 +78,16 @@ pub async fn run_tui(
             engine.pause();
         }
         last_alert_count = alerts_now;
+        if watch.update(board_snapshot.states()) && engine.mode() == PromptMode::Agents {
+            engine.finish();
+        }
 
         if engine.is_finished() && !recorded_finish {
             let summary = engine.summary();
             stats.record(&summary);
             recorded_finish = true;
             let _ = ProgramStatus::new(StatusState::Done)
-                .with_app("rex-wpm")
+                .with_app(APP)
                 .with_message(format!(
                     "{:.0} WPM · {:.1}% accuracy ({})",
                     summary.wpm,
@@ -130,7 +135,7 @@ pub async fn run_tui(
                     }
                     KeyCode::F(2) => {
                         seed = seed.wrapping_add(1);
-                        engine = TypingEngine::new(PromptMode::Words30, seed, repo_root.as_deref());
+                        engine = TypingEngine::new(PromptMode::Words60, seed, repo_root.as_deref());
                         recorded_finish = false;
                     }
                     KeyCode::F(3) => {
@@ -144,6 +149,11 @@ pub async fn run_tui(
                         engine = TypingEngine::new(PromptMode::Repo, seed, repo_root.as_deref());
                         recorded_finish = false;
                     }
+                    KeyCode::F(5) => {
+                        seed = seed.wrapping_add(1);
+                        engine = TypingEngine::new(PromptMode::Agents, seed, repo_root.as_deref());
+                        recorded_finish = false;
+                    }
                     KeyCode::Backspace => engine.backspace(),
                     KeyCode::Char(c)
                         if !key.modifiers.contains(KeyModifiers::CONTROL)
@@ -153,7 +163,7 @@ pub async fn run_tui(
                         engine.push_char(c);
                         if !was_started && engine.is_started() {
                             let _ = ProgramStatus::new(StatusState::Working)
-                                .with_app("rex-wpm")
+                                .with_app(APP)
                                 .with_message(format!("Typing ({})", engine.mode().label()))
                                 .emit_to_stdout_if_tty();
                         }
@@ -165,7 +175,7 @@ pub async fn run_tui(
     };
 
     let _ = ProgramStatus::new(StatusState::Clear)
-        .with_app("rex-wpm")
+        .with_app(APP)
         .emit_to_stdout_if_tty();
     disable_raw_mode()?;
     terminal.backend_mut().execute(LeaveAlternateScreen)?;
@@ -238,29 +248,36 @@ fn draw_ui(
     f.render_widget(gauge, chunks[1]);
 
     // 3. Typing Canvas
-    let spans: Vec<Span<'static>> = engine
-        .char_states()
+    let inner = chunks[2].inner(Margin::new(1, 1));
+    let chars = engine.char_states();
+    let lines: Vec<Line<'static>> = visible_rows(&chars, inner.width.into(), inner.height.into())
         .into_iter()
-        .map(|(ch, st)| {
-            let text = ch.to_string();
-            match st {
-                CharState::Correct => Span::styled(text, Style::default().fg(Color::Green)),
-                CharState::Incorrect => Span::styled(
-                    text,
-                    Style::default()
-                        .fg(Color::White)
-                        .bg(Color::Red)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                CharState::Cursor => Span::styled(
-                    text,
-                    Style::default()
-                        .fg(Color::Black)
-                        .bg(Color::Yellow)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                CharState::Pending => Span::styled(text, Style::default().fg(Color::DarkGray)),
-            }
+        .map(|row| {
+            row.iter()
+                .map(|&(ch, st)| {
+                    let text = ch.to_string();
+                    match st {
+                        CharState::Correct => Span::styled(text, Style::default().fg(Color::Green)),
+                        CharState::Incorrect => Span::styled(
+                            text,
+                            Style::default()
+                                .fg(Color::White)
+                                .bg(Color::Red)
+                                .add_modifier(Modifier::BOLD),
+                        ),
+                        CharState::Cursor => Span::styled(
+                            text,
+                            Style::default()
+                                .fg(Color::Black)
+                                .bg(Color::Yellow)
+                                .add_modifier(Modifier::BOLD),
+                        ),
+                        CharState::Pending => {
+                            Span::styled(text, Style::default().fg(Color::DarkGray))
+                        }
+                    }
+                })
+                .collect()
         })
         .collect();
 
@@ -271,9 +288,7 @@ fn draw_ui(
     } else {
         " Type below "
     };
-    let canvas = Paragraph::new(Line::from(spans))
-        .wrap(Wrap { trim: false })
-        .block(Block::default().borders(Borders::ALL).title(title));
+    let canvas = Paragraph::new(lines).block(Block::default().borders(Borders::ALL).title(title));
     f.render_widget(canvas, chunks[2]);
 
     // 4. Results / Sparkline / Weak Keys
@@ -320,7 +335,7 @@ fn draw_ui(
 
     // 5. Key Hints
     let hints = Paragraph::new(
-        " Tab: restart · F1: 15s · F2: 30s · F3: Rust · F4: Repo · Ctrl+J: jump to waiting Rex agent · Esc: pause/quit ",
+        " Tab restart · F1 15s · F2 60s · F3 Rust · F4 Repo · F5 agents · ^J jump · Esc quit ",
     )
     .style(Style::default().fg(Color::DarkGray));
     f.render_widget(hints, chunks[4]);

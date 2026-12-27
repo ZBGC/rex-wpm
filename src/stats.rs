@@ -1,6 +1,7 @@
 //! Local persistent personal-best history and weak-key analytics.
 
 use crate::engine::SprintSummary;
+use crate::prompts::PromptMode;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -42,9 +43,10 @@ impl StatsStore {
     pub fn record(&mut self, summary: &SprintSummary) {
         self.total_sprints = self.total_sprints.saturating_add(1);
         let key = summary.mode.slug().to_owned();
-        let entry = self.best_wpm_by_mode.entry(key).or_insert(0.0);
-        if summary.wpm > *entry {
-            *entry = summary.wpm;
+        // Agents can finish a moment after the first key, which would give a meaningless speed.
+        let counts = summary.mode != PromptMode::Agents || summary.elapsed_ms >= 10_000;
+        if counts && self.best_for(&key).is_none_or(|best| summary.wpm > best) {
+            self.best_wpm_by_mode.insert(key, summary.wpm);
         }
         for (&ch, &count) in &summary.missed_keys {
             let label = if ch == ' ' {
@@ -90,5 +92,19 @@ impl StatsStore {
         pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         pairs.truncate(n);
         pairs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_from_the_30_second_mode_still_load() {
+        let json = r#"{"total_sprints":1,"best_wpm_by_mode":{"words-30":80.0},"weak_keys":{},
+            "recent":[{"mode":"words-30","wpm":80.0,"raw_wpm":80.0,"accuracy":100.0,
+            "best_streak":1,"elapsed_ms":30000,"wpm_samples":[],"missed_keys":{}}]}"#;
+        let store: StatsStore = serde_json::from_str(json).expect("stats");
+        assert_eq!(store.total_sprints, 1);
     }
 }
