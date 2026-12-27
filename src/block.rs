@@ -207,9 +207,9 @@ impl RexBlock for WpmBlock {
             let summary = self.engine.summary();
             let spark = render_sparkline(&summary.wpm_samples);
             let done = if self.engine.mode() == PromptMode::Agents {
-                self.watch.summary()
+                "AGENTS FINISHED"
             } else {
-                "DONE".to_owned()
+                "DONE"
             };
             frame.print(
                 2,
@@ -235,10 +235,15 @@ impl RexBlock for WpmBlock {
                 Style::plain().fg("#e0a050").bold(),
             );
         } else if self.engine.mode() == PromptMode::Agents {
+            let hint = if self.engine.is_started() || self.watch.is_working() {
+                "the sprint ends when they stop"
+            } else {
+                "start one first, or press Ctrl+M for another mode"
+            };
             frame.print_styled(
                 2,
                 frame.height.saturating_sub(2),
-                format!("{} · the sprint ends when they stop", self.watch.summary()),
+                format!("{} · {hint}", self.watch.summary()),
                 dim.clone(),
             );
         }
@@ -249,6 +254,13 @@ impl RexBlock for WpmBlock {
             "Tab restart · Ctrl+M switch mode · Esc pause",
             dim,
         );
+    }
+
+    fn on_focus(&mut self, focused: bool) {
+        if !focused {
+            self.catch_up();
+            self.engine.pause();
+        }
     }
 
     fn on_key(&mut self, event: KeyEvent) {
@@ -262,6 +274,10 @@ impl RexBlock for WpmBlock {
             "Tab" => self.restart(self.engine.mode()),
             "Esc" | "Escape" => self.engine.pause(),
             "Backspace" => self.engine.backspace(),
+            // There would be nothing to end this sprint.
+            _ if self.engine.mode() == PromptMode::Agents
+                && !self.engine.is_started()
+                && !self.watch.is_working() => {}
             "Space" => {
                 self.engine.push_char(' ');
             }
@@ -282,7 +298,8 @@ impl RexBlock for WpmBlock {
 
     fn on_agents(&mut self, agents: &[AgentStatus]) {
         let others = agents.iter().filter(|a| a.app.as_deref() != Some(APP));
-        let stopped = self.watch.update(others.map(|a| a.state.as_str()));
+        let states = others.map(|a| a.state.as_str());
+        let stopped = self.watch.update(states, now_ms());
         if stopped && self.engine.mode() == PromptMode::Agents && !self.engine.is_finished() {
             self.catch_up();
             self.engine.finish();
@@ -384,8 +401,37 @@ mod tests {
         block.on_key(key("a"));
         block.on_agents(&[status("claude-code", "working"), status(APP, "done")]);
         assert!(!block.engine.is_finished());
-        block.on_agents(&[status("claude-code", "done"), status(APP, "working")]);
+        let later = [status("claude-code", "done"), status(APP, "working")];
+        block.on_agents(&later);
+        assert!(!block.engine.is_finished());
+        let mut watch = serde_json::to_value(&block.watch).expect("watch");
+        watch["quiet_since"] = json!(now_ms() - 3000);
+        block.watch = serde_json::from_value(watch).expect("watch");
+        block.on_agents(&later);
         assert!(block.engine.is_finished());
+
+        // Nothing would end a sprint without a working agent, so none starts.
+        block.engine = TypingEngine::new(PromptMode::Agents, 2, None);
+        block.on_key(key("a"));
+        assert!(!block.engine.is_started());
+    }
+
+    #[test]
+    fn a_sprint_pauses_when_the_block_loses_focus() {
+        let mut block = WpmBlock::new();
+        block.engine = TypingEngine::from_prompt(PromptMode::CodeRust, "a b c");
+        block.on_focus(false);
+        assert!(!block.engine.is_paused(), "it hadn't started");
+        block.on_key(key("a"));
+        block.on_focus(false);
+        block.on_focus(true);
+        assert!(block.engine.is_paused());
+        let paused_at = block.engine.elapsed_ms();
+        block.clock_ms -= 5000;
+        block.on_tick(250);
+        assert_eq!(block.engine.elapsed_ms(), paused_at);
+        block.on_key(key("Space"));
+        assert!(!block.engine.is_paused());
     }
 
     #[test]

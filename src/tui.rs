@@ -4,7 +4,9 @@ use crate::attention::{jump_to_pane, spawn_rex_watcher, AgentWatch, AttentionBoa
 use crate::engine::{render_sparkline, visible_rows, CharState, TypingEngine};
 use crate::prompts::PromptMode;
 use crate::stats::StatsStore;
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind, KeyModifiers,
+};
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
 };
@@ -45,6 +47,7 @@ pub async fn run_tui(
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     stdout.execute(EnterAlternateScreen)?;
+    stdout.execute(EnableFocusChange)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
@@ -78,7 +81,10 @@ pub async fn run_tui(
             engine.pause();
         }
         last_alert_count = alerts_now;
-        if watch.update(board_snapshot.states()) && engine.mode() == PromptMode::Agents {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        if watch.update(board_snapshot.states(), now_ms) && engine.mode() == PromptMode::Agents {
             engine.finish();
         }
 
@@ -100,7 +106,11 @@ pub async fn run_tui(
         terminal.draw(|f| draw_ui(f, &engine, &stats, &board_snapshot))?;
 
         if event::poll(Duration::from_millis(50))? {
-            if let Event::Key(key) = event::read()? {
+            let event = event::read()?;
+            if event == Event::FocusLost {
+                engine.pause();
+            }
+            if let Event::Key(key) = event {
                 if key.kind != KeyEventKind::Press {
                     continue;
                 }
@@ -155,6 +165,11 @@ pub async fn run_tui(
                         recorded_finish = false;
                     }
                     KeyCode::Backspace => engine.backspace(),
+                    // There would be nothing to end this sprint.
+                    KeyCode::Char(_)
+                        if engine.mode() == PromptMode::Agents
+                            && !engine.is_started()
+                            && !watch.is_working() => {}
                     KeyCode::Char(c)
                         if !key.modifiers.contains(KeyModifiers::CONTROL)
                             && !key.modifiers.contains(KeyModifiers::ALT) =>
@@ -178,6 +193,7 @@ pub async fn run_tui(
         .with_app(APP)
         .emit_to_stdout_if_tty();
     disable_raw_mode()?;
+    terminal.backend_mut().execute(DisableFocusChange)?;
     terminal.backend_mut().execute(LeaveAlternateScreen)?;
     terminal.show_cursor()?;
     run_result

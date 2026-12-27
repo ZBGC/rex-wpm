@@ -140,18 +140,24 @@ pub fn spawn_rex_watcher(board: Arc<Mutex<AttentionBoard>>) {
     });
 }
 
+/// How long no agent may be working before they count as finished, in milliseconds. One check can
+/// miss an agent, so this covers more than one.
+const QUIET_MS: u64 = 2000;
+
 /// Works out when the coding agents have finished, for [`crate::prompts::PromptMode::Agents`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AgentWatch {
     working: usize,
     blocked: usize,
-    seen_working: bool,
+    /// When the last agent was first seen to have stopped, in Unix milliseconds.
+    quiet_since: Option<u64>,
 }
 
 impl AgentWatch {
-    /// Takes every program's current state, and returns whether the last working agent stopped
-    /// since the previous call. An agent that waits for the user has stopped.
-    pub fn update<'a>(&mut self, states: impl Iterator<Item = &'a str>) -> bool {
+    /// Takes every program's current state, and returns whether no agent is working any more. An
+    /// agent that waits for the user has stopped.
+    pub fn update<'a>(&mut self, states: impl Iterator<Item = &'a str>, now_ms: u64) -> bool {
         (self.working, self.blocked) = (0, 0);
         for state in states {
             match StatusState::parse(state) {
@@ -160,12 +166,20 @@ impl AgentWatch {
                 _ => {}
             }
         }
-        let stopped = self.seen_working && self.working == 0;
-        self.seen_working = self.working > 0;
-        stopped
+        if self.working > 0 {
+            self.quiet_since = None;
+            return false;
+        }
+        let since = *self.quiet_since.get_or_insert(now_ms);
+        now_ms.saturating_sub(since) >= QUIET_MS
     }
 
-    /// What the sprint is waiting for, or why it ended.
+    /// Whether an agent is working, so that a sprint that lasts until they finish can start.
+    pub const fn is_working(&self) -> bool {
+        self.working > 0
+    }
+
+    /// What the sprint is waiting for.
     pub fn summary(&self) -> String {
         match (self.working, self.blocked) {
             (0, 0) => "No agent is working".to_owned(),
@@ -197,13 +211,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stops_once_when_the_last_agent_does() {
+    fn agents_have_finished_once_none_works_for_a_while() {
         let mut watch = AgentWatch::default();
-        assert!(!watch.update(std::iter::once("idle")));
-        assert!(!watch.update(["working", "working"].into_iter()));
-        assert!(!watch.update(["done", "working"].into_iter()));
-        assert!(watch.update(["done", "blocked"].into_iter()));
+        assert!(!watch.update(["working", "working"].into_iter(), 0));
+        assert!(!watch.update(["done", "working"].into_iter(), 9000));
+        assert!(watch.is_working());
+        // One check that misses the agent isn't enough.
+        assert!(!watch.update(std::iter::empty(), 10_000));
+        assert!(!watch.update(std::iter::once("working"), 11_000));
+        assert!(!watch.update(["done", "blocked"].into_iter(), 12_000));
+        assert!(watch.update(["done", "blocked"].into_iter(), 14_000));
         assert_eq!(watch.summary(), "1 agent waiting for you");
-        assert!(!watch.update(["done", "blocked"].into_iter()));
+        // It stays true, so a sprint that starts late ends too.
+        assert!(watch.update(std::iter::once("done"), 15_000));
     }
 }
