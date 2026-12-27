@@ -12,13 +12,14 @@ Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI
 
 ## Features
 
+- **Pauses when you leave:** click another pane or tab and the timer stops. Start typing to go on.
 - **Attention-Aware Agent Bar:** Reads every agent's status via `rexkit` and shows live working/waiting counts across sessions. Auto-pauses when an agent needs approval and jumps directly to it on `Ctrl+J`.
 - **Multiple Typing Modes:**
   - `F1` — English 15s sprint
   - `F2` — English 60s sprint
   - `F3` — Idiomatic Rust code snippets
   - `F4` — **Repo mode** (pulls real lines from your current git repository!)
-  - `F5` — **Until agents finish:** keep typing until no coding agent is working. The sprint ends when the last one is done or needs you.
+  - `F5` — **Until agents finish:** keep typing until no coding agent is working. The sprint ends when the last one is done or needs you. It only starts while an agent is working.
 - **Session Analytics:** Live net WPM, raw WPM, accuracy %, streak, per-second Unicode WPM sparkline, and local persistent personal bests + weak-key tracking.
 - **Two Ways to Run:**
   - **Standalone Ratatui TUI** (`rex-wpm`) — works in Rex panes, Ghostty, Windows Terminal, or macOS Terminal, emitting OSC 7501 status pills automatically.
