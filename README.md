@@ -21,6 +21,7 @@ Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI
   - `F4` — **Repo mode** (pulls real lines from your current git repository!)
   - `F5` — **Until agents finish:** keep typing until no coding agent is working. The sprint ends when the last one is done or needs you. It only starts while an agent is working.
 - **Session Analytics:** Live net WPM, raw WPM, accuracy %, streak, per-second Unicode WPM sparkline, and local persistent personal bests + weak-key tracking.
+- **Your rank:** after a sprint in English you see where you stand, such as `top 9% of typists`. It's an estimate from the published average and spread of [168,000 people who took a typing test](https://doi.org/10.1145/3173574.3174220). They chose to take one, so they may be faster than most people.
 - **Two Ways to Run:**
   - **Standalone Ratatui TUI** (`rex-wpm`) — works in Rex panes, Ghostty, Windows Terminal, or macOS Terminal, emitting OSC 7501 status pills automatically.
   - **Native Rex `1.1.0-preview.2+` Custom Block** (`rex-wpm --block-daemon` + `rex-wpm --emit-lua`) — non-terminal Rex block with persistent state and `rex block call` methods (`start`, `mode`, `pause`, `resume`, `stats`).

@@ -216,11 +216,14 @@ impl RexBlock for WpmBlock {
                 frame.height.saturating_sub(2),
                 vec![Span::styled(
                     format!(
-                        "{} · {:.1} WPM (raw {:.1}) · {:.1}% acc · streak {} · {}",
+                        "{} · {:.1} WPM{} · {:.1}% acc · raw {:.1} · streak {} · {}",
                         done,
                         summary.wpm,
-                        summary.raw_wpm,
+                        summary
+                            .rank()
+                            .map_or_else(String::new, |rank| format!(" · {rank}")),
                         summary.accuracy,
+                        summary.raw_wpm,
                         summary.best_streak,
                         spark
                     ),
@@ -342,6 +345,7 @@ impl RexBlock for WpmBlock {
             }
             "stats" => Ok(json!({
                 "current": self.engine.summary(),
+                "rank": self.engine.is_finished().then(|| self.engine.summary().rank()).flatten(),
                 "total_sprints": self.stats.total_sprints,
                 "best_wpm_by_mode": self.stats.best_wpm_by_mode,
             })),
@@ -414,6 +418,26 @@ mod tests {
         block.engine = TypingEngine::new(PromptMode::Agents, 2, None);
         block.on_key(key("a"));
         assert!(!block.engine.is_started());
+    }
+
+    #[test]
+    fn a_finished_sprint_shows_where_you_stand() {
+        let draw = |mode| {
+            let mut block = WpmBlock::new();
+            block.recorded_finish = true; // leaves the user's stats alone
+            block.engine = TypingEngine::from_prompt(mode, &"a".repeat(126));
+            for _ in 0..125 {
+                block.engine.push_char('a');
+            }
+            block.engine.tick(15_000); // 25 words in 15 seconds
+            block.engine.finish();
+            let mut frame = Frame::new(100, 24);
+            block.render(&mut frame);
+            serde_json::to_string(&frame).expect("frame")
+        };
+        let shown = draw(PromptMode::Words15);
+        assert!(shown.contains("100.0 WPM · top 2% of typists"), "{shown}");
+        assert!(!draw(PromptMode::CodeRust).contains("typists"));
     }
 
     #[test]

@@ -39,6 +39,20 @@ pub struct SprintSummary {
     pub missed_keys: BTreeMap<char, u32>,
 }
 
+impl SprintSummary {
+    /// Where this speed stands among other people's, such as `top 9% of typists`.
+    pub fn rank(&self) -> Option<String> {
+        // People in the study typed prose, so code and lines of a repository don't compare.
+        let prose = matches!(
+            self.mode,
+            PromptMode::Words15 | PromptMode::Words60 | PromptMode::Agents
+        );
+        prose
+            .then(|| crate::rank::rank(self.wpm, self.accuracy, self.elapsed_ms))
+            .flatten()
+    }
+}
+
 /// Stateful typing test session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TypingEngine {

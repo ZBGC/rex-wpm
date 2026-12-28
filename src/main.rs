@@ -6,6 +6,7 @@ mod attention;
 mod block;
 mod engine;
 mod prompts;
+mod rank;
 mod stats;
 mod tui;
 
