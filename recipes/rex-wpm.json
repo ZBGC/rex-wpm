@@ -1,0 +1,19 @@
+{
+  "$schema": "https://bedirhangull.github.io/rex-plugin-registry/recipe.schema.json",
+  "module": "rex_wpm",
+  "release": {
+    "asset": "rex-wpm-{os}-{arch}.tar.gz",
+    "checksums": "checksums.txt"
+  },
+  "files": {
+    "rex-wpm": "bin/rex-wpm",
+    "lua": "lua"
+  },
+  "bin": [
+    "rex-wpm"
+  ],
+  "options": "{ binary = \"{bin}/rex-wpm\" }",
+  "notes": [
+    "Open it from the command palette with Rex WPM: Open, or with: rex block new dev.rexrs.wpm"
+  ]
+}
