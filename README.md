@@ -28,6 +28,14 @@ Keep your hands warm while `cargo build`, Claude Code, Codex, or Antigravity CLI
 
 ## Quick Start
 
+### Ready-built
+
+The [latest release](https://github.com/ZBGC/rex-wpm/releases/latest) has a download for macOS, Linux and Windows, so you don't need Rust. Each has the program and, in `lua`, the Rex block. To add the block by hand, copy `lua/rex_wpm` to `~/.config/rex`, and load it in `init.lua` with the program's whole path:
+
+```lua
+require("rex_wpm").setup{ binary = "/path/to/rex-wpm" }
+```
+
 ### Build from source
 ```bash
 cargo install --path .
